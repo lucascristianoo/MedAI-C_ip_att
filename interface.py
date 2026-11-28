@@ -226,6 +226,26 @@ def verificar_configuracao_ia():
     except Exception as e:
         return False, {"erro": f"Erro de conexão: {str(e)}"}
 
+def obter_contexto_ativo():
+    """Consulta se há sessão clínica ativa exportada pelo módulo em C."""
+    try:
+        response = requests.get(f"{API_URL}/contexto_ativo", timeout=3)
+        if response.status_code == 200:
+            data = response.json()
+            if data.get("ativo"):
+                return data.get("contexto")
+    except Exception:
+        pass
+    return None
+
+def encerrar_contexto_ativo():
+    """Remove o contexto clínico ativo na API."""
+    try:
+        response = requests.delete(f"{API_URL}/contexto_ativo", timeout=3)
+        return response.status_code == 200
+    except Exception:
+        return False
+
 def mostrar_progresso_ia(etapas):
     """Mostra progresso das etapas da análise de IA"""
     progress_container = st.empty()
@@ -314,6 +334,29 @@ if config_ok:
                 st.sidebar.error(f"• {problema}")
 else:
     st.sidebar.error("❌ Erro ao verificar IA")
+
+contexto_ativo = obter_contexto_ativo()
+if contexto_ativo:
+    medico_ctx = contexto_ativo.get("medico") or {}
+    paciente_ctx = contexto_ativo.get("paciente") or {}
+    st.sidebar.markdown("---")
+    st.sidebar.subheader("🩺 Sessão Clínica (Módulo C)")
+    st.sidebar.info(f"**Médico:** {medico_ctx.get('nome', 'N/I')} ({medico_ctx.get('crm', 'N/I')})")
+    st.sidebar.write(
+        f"**Paciente:** {paciente_ctx.get('nome', 'N/I')} ({paciente_ctx.get('idade', 'N/I')} anos)"
+    )
+    alergias_ctx = str(paciente_ctx.get("alergias") or "").strip()
+    if alergias_ctx:
+        st.sidebar.warning(f"⚠️ **Alergias:** {alergias_ctx}")
+    uso_ctx = str(paciente_ctx.get("medicamentos_em_uso") or "").strip()
+    if uso_ctx:
+        st.sidebar.write(f"💊 **Em uso:** {uso_ctx}")
+    hist_ctx = str(paciente_ctx.get("historico") or "").strip()
+    if hist_ctx:
+        st.sidebar.caption(f"📋 Histórico: {hist_ctx}")
+    if st.sidebar.button("🗑️ Encerrar Sessão C", use_container_width=True):
+        encerrar_contexto_ativo()
+        st.rerun()
 
 # Cria três abas principais para organizar as funcionalidades da aplicação
 tab1, tab2, tab3 = st.tabs(["🔍 Busca por Sintomas", "💊 Busca Medicamento", "📈 Estatísticas"])
@@ -422,9 +465,12 @@ with tab1:
                     
                     try:
                         # Fazer requisição para análise IA
+                        payload_analise = {"descricao": sintomas}
+                        if contexto_ativo:
+                            payload_analise["contexto_clinico"] = contexto_ativo
                         response = requests.post(
                             f"{API_URL}/analisar_sintomas",
-                            json={"descricao": sintomas},
+                            json=payload_analise,
                             timeout=180  # 3 minutos
                         )
                         

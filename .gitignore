@@ -1,3 +1,12 @@
 .env
 __pycache__/
 *.pyc
+medai_c
+medai_c.exe
+build/
+*.o
+*.so
+*.dll
+c_data/
+runtime/
+.pytest_cache/

@@ -9,6 +9,47 @@ Sistema inteligente de recomendação de medicamentos baseado em dados oficiais 
 - **Entrega:** **API FastAPI** + **interface Streamlit** + **busca vetorial FAISS**, empacotado com **Docker/Docker Compose**.
 - **Diferencial:** respostas priorizam **informação ancorada (grounded)** e sinalização de risco (ex.: necessidade de receita/urgência), direcionando o usuário para assistência profissional.
 
+## Módulo em C + Integração Híbrida (v1)
+
+Esta versão estende o `MedAI` com uma camada clínica escrita em **C puro (C11)** (`c_src/`) integrada ao ecossistema Python por meio de ponte JSON (`runtime/contexto_sessao.json`), permitindo que o médico faça login, gerencie fichas de pacientes e acione os agentes Python já com todo o contexto clínico carregado antecipadamente.
+
+### Fluxo da Integração C -> JSON -> Python
+
+1. **Camada em C (`./medai_c`)**:
+   - Login e cadastro de médicos (`c_src/auth.c`) com senha hash (`djb2`) persistida em `c_data/medicos.dat`.
+   - CRUD completo de pacientes (`c_src/pacientes.c`) com alocação dinâmica (`malloc`/`realloc`), ponteiros e persistência binária em `c_data/pacientes.dat`.
+   - Ponte segura (`c_src/ponte_python.c`) que serializa médico + paciente em `runtime/contexto_sessao.json` com escape JSON completo, dispara o Python e apaga o JSON temporário ao encerrar o atendimento.
+2. **Camada de Ponte e Agentes Python**:
+   - `contexto_c.py`: lê o JSON, extrai alergias, detecta conflitos em princípios ativos/produtos e formata o bloco de contexto clínico para o System Prompt.
+   - `bridge_medai.py`: executa o atendimento no terminal conectado à API FastAPI/CrewAI (quando ativa) ou em **modo offline** diretamente sobre `anvisa_medicamentos.csv`.
+   - `agentes.py`, `api.py` (`GET/DELETE /contexto_ativo`) e `interface.py` (painel da sessão C na sidebar do Streamlit) consomem esse contexto de forma retrocompatível.
+
+### Compilação, Uso Rápido e Testes (C + Python)
+
+```bash
+# Compilar o binário em C (gcc -std=c11 -Wall -Wextra -Werror -O2)
+make
+
+# Executar o sistema clínico em C
+./medai_c
+# Conta demo inicial criada automaticamente no primeiro boot:
+#   Usuário: dr_lucas
+#   Senha:   1234
+
+# Executar a suíte de testes automatizados ponta a ponta (C -> JSON -> Python)
+make test
+```
+
+### Novos Arquivos da Extensão em C
+
+- `c_src/modelos.h`: definição das structs `Medico` e `Paciente` e caminhos de armazenamento.
+- `c_src/util.h` / `c_src/util.c`: leitura segura de `stdin`, validação numérica, hash, criação de diretórios e escape JSON.
+- `c_src/auth.h` / `c_src/auth.c`: gerenciamento dinâmico e autenticação de médicos.
+- `c_src/pacientes.h` / `c_src/pacientes.c`: cadastro, busca, edição, remoção e persistência binária de pacientes.
+- `c_src/ponte_python.h` / `c_src/ponte_python.c`: exportação JSON e disparo seguro de `bridge_medai.py`.
+- `c_src/main.c`: interface de terminal (tela de login + painel clínico).
+- `contexto_c.py`, `bridge_medai.py`, `Makefile` e `tests/test_integracao_c_python.py`.
+
 ## Sobre o Projeto
 
 O **Sistema MedAI** surge no contexto de atender uma demanda latente da sociedade brasileira, que ganha novos contornos na era da IA Generativa: **o problema da automedicação impulsionada não só pela falta de informação, mas agora também pelas "alucinações" de modelos de linguagem (o fenômeno "Health GPT") que podem sugerir tratamentos inexistentes ou perigosos**.

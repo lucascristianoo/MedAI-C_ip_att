@@ -12,6 +12,7 @@ from crewai import Agent, Task, Crew, Process, LLM # Usado para a criação dos 
 from crewai.tools import tool # Decorador para criar ferramentas custom para os agentes
 from crewai_tools import SerperDevTool # Ferramenta para busca web via API Serper
 import vector_database # Importa o banco vetorial do código vector_database
+from contexto_c import formatar_contexto_para_prompt
 
 # Carrega .env (chaves de API, configurações)
 load_dotenv()
@@ -175,7 +176,7 @@ agente_seguranca = Agent(
     llm=llm
 )
 
-def executar_analise_sintomas(sintomas):
+def executar_analise_sintomas(sintomas, contexto_clinico=None):
     """Análise completa de sintomas com recomendação de medicamentos e consultas médicas"""
     try:
         # Verificar se banco vetorial está inicializado
@@ -187,9 +188,12 @@ def executar_analise_sintomas(sintomas):
         if not config["gemini_api_key"]:
             return {"status": "erro", "erro": "GEMINI_API_KEY não configurada"}
 
+        bloco_contexto = formatar_contexto_para_prompt(contexto_clinico)
+        prefixo_contexto = f"{bloco_contexto}\n\n" if bloco_contexto else ""
+
         task_medicamentos = Task(
             description=f"""
-            Analise os sintomas: "{sintomas}"
+            {prefixo_contexto}Analise os sintomas: "{sintomas}"
 
             INSTRUÇÕES DETALHADAS:
             1. Use search_medicamentos_anvisa para encontrar medicamentos adequados (top 5)
@@ -198,6 +202,7 @@ def executar_analise_sintomas(sintomas):
                - Categoria terapêutica e adequação
                - Popularidade no mercado brasileiro
                - Use get_detalhes_medicamento para medicamentos mais promissores
+               - Compatibilidade com alergias, idade, uso contínuo e histórico do paciente (se informados)
 
             3. Classifique o NÍVEL DE RISCO de cada medicamento:
                - BAIXO: Medicamentos OTC, analgésicos simples, vitaminas
@@ -215,7 +220,8 @@ def executar_analise_sintomas(sintomas):
             - Score de confiança (% de similaridade)
             - Nível de risco (BAIXO/MÉDIO/ALTO)
             - Requer receita: SIM/NÃO
-            - Justificativa baseada nos sintomas
+            - Justificativa baseada nos sintomas e perfil clínico (quando disponível)
+            - Alertas de alergia ou interação (se aplicável)
             - Informações de disponibilidade
             """,
             agent=agente_medicamentos,
@@ -223,11 +229,11 @@ def executar_analise_sintomas(sintomas):
 
         task_seguranca = Task(
             description=f"""
-            Com base na análise do Especialista em Medicamentos, conduza análise completa de segurança
+            {prefixo_contexto}Com base na análise do Especialista em Medicamentos, conduza análise completa de segurança
             e forneça orientações sobre consultas médicas online.
 
             ANÁLISE DE SEGURANÇA:
-            1. Revise os medicamentos recomendados e seus níveis de risco
+            1. Revise os medicamentos recomendados, seus níveis de risco e eventuais conflitos com alergias/uso contínuo
             2. Determine urgência para consulta médica baseado em:
                - Medicamentos de alto risco recomendados
                - Sintomas descritos: "{sintomas}"
@@ -303,6 +309,7 @@ def executar_analise_sintomas(sintomas):
             "sintomas": sintomas,
             "analise": str(resultado),
             "configuracao": config,
+            "contexto_clinico_aplicado": bool(bloco_contexto),
         }
     except Exception as e:
         info = _classificar_erro_llm(e)

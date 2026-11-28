@@ -25,6 +25,7 @@ try:
     from vector_database import initialize_database # Acessar banco vetorial faiss
     import vector_database # Importar módulo completo para acessar variável global
     from agentes import executar_analise_sintomas # Acessar função dos agentes 
+    from contexto_c import carregar_contexto, remover_contexto
     logger.info("Módulos importados com sucesso")
 except Exception as e:
     logger.error(f"Erro ao importar módulos: {e}")
@@ -33,6 +34,10 @@ except Exception as e:
 # Modelos Pydantic para validação de entrada
 class SintomasInput(BaseModel):
     descricao: str = Field(..., min_length=10, max_length=500, description="Descrição dos sintomas")
+    contexto_clinico: dict | None = Field(
+        default=None,
+        description="Contexto clínico opcional (médico e paciente) originado do módulo em C",
+    )
 
 class MedicamentoInput(BaseModel):
     nome_medicamento: str = Field(..., min_length=3, max_length=100, description="Nome do medicamento")
@@ -231,7 +236,9 @@ async def root():
             "POST /detalhes_medicamento - Detalhes de medicamento específico",
             "POST /busca_simples - Busca rápida por sintomas",
             "GET /status - Status do sistema",
-            "GET /configuracao - Verificar configurações"
+            "GET /configuracao - Verificar configurações",
+            "GET /contexto_ativo - Consulta sessão clínica ativa (C -> Python)",
+            "DELETE /contexto_ativo - Encerra sessão clínica ativa"
         ]
     }
 
@@ -282,8 +289,12 @@ async def analisar_sintomas_endpoint(sintomas: SintomasInput):
                 detail="GEMINI_API_KEY não configurada. Configure no arquivo .env"
             )
         
-        logger.info(f"Iniciando análise IA para: {sintomas.descricao[:50]}...")
-        resultado = executar_analise_sintomas(sintomas.descricao)
+        contexto = sintomas.contexto_clinico or carregar_contexto()
+        logger.info(
+            f"Iniciando análise IA para: {sintomas.descricao[:50]}... "
+            f"(contexto_c={'sim' if contexto else 'nao'})"
+        )
+        resultado = executar_analise_sintomas(sintomas.descricao, contexto_clinico=contexto)
 
         if resultado["status"] == "erro":
             if "API" in resultado.get("erro", ""):
@@ -394,6 +405,24 @@ async def configuracao():
             "status": "erro",
             "erro": str(e)
         }
+
+@app.get("/contexto_ativo")
+async def contexto_ativo():
+    """Retorna a sessão clínica ativa exportada pelo módulo em C (se existir)."""
+    ctx = carregar_contexto()
+    return {
+        "ativo": bool(ctx),
+        "contexto": ctx
+    }
+
+@app.delete("/contexto_ativo")
+async def encerrar_contexto_ativo():
+    """Remove o arquivo de sessão clínica exportado pelo módulo em C."""
+    removido = remover_contexto()
+    return {
+        "status": "ok",
+        "removido": bool(removido)
+    }
 
 if __name__ == "__main__":
     import uvicorn
