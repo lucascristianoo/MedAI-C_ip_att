@@ -1,4 +1,5 @@
 #include "auth.h"
+#include "clinica.h"
 #include "modelos.h"
 #include "pacientes.h"
 #include "ponte_python.h"
@@ -57,7 +58,16 @@ static void fluxo_cadastrar_paciente(ListaPacientes *pacientes, int medico_id) {
     }
 
     if (adicionar_paciente(pacientes, novo, &criado)) {
+        char conflitos[MAX_ITENS_ALERGIA][MAX_TAM_ALERGIA];
+        size_t qtd = verificar_conflito_alergia(
+            criado.medicamentos_em_uso, &criado, conflitos, MAX_ITENS_ALERGIA);
+        size_t i;
+
         printf("Paciente \"%s\" cadastrado com ID %d.\n", criado.nome, criado.id);
+        for (i = 0; i < qtd; i++) {
+            printf(">>> ATENCAO: medicamento em uso contem \"%s\", "
+                   "que esta na lista de alergias!\n", conflitos[i]);
+        }
     } else {
         printf("Erro ao cadastrar paciente (verifique se o nome foi informado).\n");
     }
@@ -227,6 +237,57 @@ static void fluxo_publicar_web(ListaPacientes *pacientes, const Medico *medico) 
     }
 }
 
+static void fluxo_verificar_medicamento(ListaPacientes *pacientes, const Medico *medico) {
+    int id;
+    Paciente *p;
+    char medicamento[MAX_NOME];
+    char conflitos[MAX_ITENS_ALERGIA][MAX_TAM_ALERGIA];
+    size_t qtd;
+    size_t i;
+
+    printf("\n=== VERIFICAR MEDICAMENTO x ALERGIAS ===\n");
+    if (!ler_inteiro("ID do paciente: ", 1, 1000000, &id)) {
+        return;
+    }
+    p = buscar_paciente_por_id(pacientes, id, medico->id);
+    if (p == NULL) {
+        printf("Paciente ID %d nao encontrado.\n", id);
+        return;
+    }
+
+    imprimir_cabecalho_sessao(medico, p);
+
+    if (!ler_linha("Nome do medicamento: ", medicamento, sizeof(medicamento))) {
+        return;
+    }
+    qtd = verificar_conflito_alergia(medicamento, p, conflitos, MAX_ITENS_ALERGIA);
+    if (qtd == 0) {
+        printf("Nenhum conflito com as alergias declaradas.\n");
+        return;
+    }
+    printf("[ALERTA DE ALERGIA: ");
+    for (i = 0; i < qtd; i++) {
+        printf("%s%s", i > 0 ? ", " : "", conflitos[i]);
+    }
+    printf("]\n>>> CONTRAINDICADO PARA ESTE PACIENTE: risco de reacao alergica!\n");
+}
+
+static void fluxo_ver_prompt(ListaPacientes *pacientes, const Medico *medico) {
+    int id;
+    Paciente *p;
+
+    printf("\n=== SYSTEM PROMPT DO PACIENTE (GERADO EM C) ===\n");
+    if (!ler_inteiro("ID do paciente: ", 1, 1000000, &id)) {
+        return;
+    }
+    p = buscar_paciente_por_id(pacientes, id, medico->id);
+    if (p == NULL) {
+        printf("Paciente ID %d nao encontrado.\n", id);
+        return;
+    }
+    imprimir_contexto_para_prompt(medico, p);
+}
+
 static void menu_medico(const Medico *medico, ListaPacientes *pacientes) {
     int opcao;
 
@@ -245,9 +306,11 @@ static void menu_medico(const Medico *medico, ListaPacientes *pacientes) {
         printf("6 - Iniciar atendimento MedAI no terminal (C -> Python)\n");
         printf("7 - Ativar paciente na Interface Web / API MedAI\n");
         printf("8 - Encerrar sessao Web (apagar JSON ativo)\n");
+        printf("9 - Verificar medicamento contra alergias do paciente\n");
+        printf("10 - Ver System Prompt do paciente (gerado em C)\n");
         printf("0 - Logout\n");
 
-        if (!ler_inteiro("Escolha uma opcao: ", 0, 8, &opcao)) {
+        if (!ler_inteiro("Escolha uma opcao: ", 0, 10, &opcao)) {
             return;
         }
 
@@ -283,6 +346,12 @@ static void menu_medico(const Medico *medico, ListaPacientes *pacientes) {
                 } else {
                     printf("Nenhuma sessao Web ativa encontrada.\n");
                 }
+                break;
+            case 9:
+                fluxo_verificar_medicamento(pacientes, medico);
+                break;
+            case 10:
+                fluxo_ver_prompt(pacientes, medico);
                 break;
             case 0:
                 printf("Logout realizado.\n");
