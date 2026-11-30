@@ -1,4 +1,4 @@
-# MedAI-C — Sistema Clínico em C com Integração ao MedAI
+# MedAI-C —> Sistema Clínico em C com Integração ao MedAI (Agentes + Python)
 
 Projeto desenvolvido para o **3º Miniprojeto de Introdução à Programação (IP)**, unindo um sistema de cadastro médico e gestão clínica em **C** ao assistente medicamentoso em **Python (MedAI)** com base oficial da **ANVISA**.
 
