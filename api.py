@@ -25,7 +25,7 @@ try:
     from vector_database import initialize_database # Acessar banco vetorial faiss
     import vector_database # Importar módulo completo para acessar variável global
     from agentes import executar_analise_sintomas # Acessar função dos agentes 
-    from contexto_c import carregar_contexto, remover_contexto
+    from sessao_clinica import carregar_contexto, remover_contexto
     logger.info("Módulos importados com sucesso")
 except Exception as e:
     logger.error(f"Erro ao importar módulos: {e}")

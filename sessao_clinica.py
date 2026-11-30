@@ -9,7 +9,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-DEFAULT_CONTEXT_PATH = Path("runtime/contexto_sessao.json")
+DEFAULT_CONTEXT_PATH = Path("sessao/contexto.json")
 _TERMOS_SEM_ALERGIA = {"", "nenhum", "nenhuma", "nao", "nao possui", "n/a", "na", "sem alergias"}
 
 

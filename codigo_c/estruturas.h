@@ -1,6 +1,7 @@
-#ifndef MODELOS_H
-#define MODELOS_H
+#ifndef ESTRUTURAS_H
+#define ESTRUTURAS_H
 
+// Limites de texto das structs
 #define MAX_NOME 100
 #define MAX_USUARIO 50
 #define MAX_SENHA 64
@@ -13,22 +14,25 @@
 #define MAX_HISTORICO 512
 #define MAX_SINTOMAS 512
 
-#define DIR_DADOS "c_data"
-#define ARQ_MEDICOS "c_data/medicos.dat"
-#define ARQ_PACIENTES "c_data/pacientes.dat"
-#define DIR_RUNTIME "runtime"
-#define ARQ_CONTEXTO_JSON "runtime/contexto_sessao.json"
+// Caminhos de persistencia em disco e sessao JSON
+#define DIR_DADOS "dados_c"
+#define ARQ_MEDICOS "dados_c/medicos.dat"
+#define ARQ_PACIENTES "dados_c/pacientes.dat"
+#define DIR_SESSAO "sessao"
+#define ARQ_CONTEXTO_JSON "sessao/contexto.json"
 
+// Dados de acesso e identificacao do medico
 typedef struct {
     int id;
     char usuario[MAX_USUARIO];
-    unsigned long senha_hash;
+    char senha[MAX_SENHA];
     char nome[MAX_NOME];
     char crm[MAX_CRM];
     char especialidade[MAX_ESPECIALIDADE];
     int ativo;
 } Medico;
 
+// Ficha clinica do paciente vinculada a um medico
 typedef struct {
     int id;
     int medico_id;
@@ -42,4 +46,4 @@ typedef struct {
     int ativo;
 } Paciente;
 
-#endif /* MODELOS_H */
+#endif // ESTRUTURAS_H

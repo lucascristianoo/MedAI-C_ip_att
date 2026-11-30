@@ -12,7 +12,7 @@ from crewai import Agent, Task, Crew, Process, LLM # Usado para a criação dos 
 from crewai.tools import tool # Decorador para criar ferramentas custom para os agentes
 from crewai_tools import SerperDevTool # Ferramenta para busca web via API Serper
 import vector_database # Importa o banco vetorial do código vector_database
-from contexto_c import formatar_contexto_para_prompt
+from sessao_clinica import formatar_contexto_para_prompt
 
 # Carrega .env (chaves de API, configurações)
 load_dotenv()

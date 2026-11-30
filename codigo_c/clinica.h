@@ -1,7 +1,7 @@
 #ifndef CLINICA_H
 #define CLINICA_H
 
-#include "modelos.h"
+#include "estruturas.h"
 #include <stddef.h>
 
 #define MAX_ITENS_ALERGIA 16

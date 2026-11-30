@@ -1,32 +1,22 @@
 #include "pacientes.h"
-#include "util.h"
+#include "auxiliar.h"
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
-static int garantir_capacidade_pacientes(ListaPacientes *lista) {
-    size_t nova_cap;
-    Paciente *novo_bloco;
+// Insere um paciente na lista dinamica, realocando com realloc quando encher
+static int inserir_paciente(ListaPacientes *lista, const Paciente *p) {
+    if (lista->quantidade == lista->capacidade) {
+        int nova_cap = (lista->capacidade == 0) ? 16 : lista->capacidade * 2;
+        Paciente *novo_bloco = (Paciente *)realloc(lista->itens, nova_cap * sizeof(Paciente));
+        if (novo_bloco == NULL) {
+            return 0;
+        }
+        lista->itens = novo_bloco;
+        lista->capacidade = nova_cap;
+    }
 
-    if (lista->quantidade < lista->capacidade) {
-        return 1;
-    }
-    nova_cap = (lista->capacidade == 0) ? 16 : lista->capacidade * 2;
-    novo_bloco = (Paciente *)realloc(lista->itens, nova_cap * sizeof(Paciente));
-    if (novo_bloco == NULL) {
-        return 0;
-    }
-    lista->itens = novo_bloco;
-    lista->capacidade = nova_cap;
-    return 1;
-}
-
-static int adicionar_paciente_memoria(ListaPacientes *lista, const Paciente *paciente) {
-    if (!garantir_capacidade_pacientes(lista)) {
-        return 0;
-    }
-    lista->itens[lista->quantidade++] = *paciente;
+    lista->itens[lista->quantidade++] = *p;
     return 1;
 }
 
@@ -41,43 +31,32 @@ static void imprimir_ficha_paciente(const Paciente *p) {
 }
 
 void lista_pacientes_inicializar(ListaPacientes *lista) {
-    if (lista == NULL) {
-        return;
-    }
     lista->itens = NULL;
     lista->quantidade = 0;
     lista->capacidade = 0;
 }
 
 void lista_pacientes_liberar(ListaPacientes *lista) {
-    if (lista == NULL) {
-        return;
-    }
     free(lista->itens);
     lista->itens = NULL;
     lista->quantidade = 0;
     lista->capacidade = 0;
 }
 
+// Grava o vetor completo de pacientes em formato binario (dados_c/pacientes.dat)
 int salvar_pacientes(const ListaPacientes *lista) {
-    FILE *f;
-    size_t escritos;
-
-    if (lista == NULL) {
-        return 0;
-    }
     if (!garantir_diretorio(DIR_DADOS)) {
         return 0;
     }
 
-    f = fopen(ARQ_PACIENTES, "wb");
+    FILE *f = fopen(ARQ_PACIENTES, "wb");
     if (f == NULL) {
         return 0;
     }
 
     if (lista->quantidade > 0) {
-        escritos = fwrite(lista->itens, sizeof(Paciente), lista->quantidade, f);
-        if (escritos != lista->quantidade) {
+        size_t escritos = fwrite(lista->itens, sizeof(Paciente), (size_t)lista->quantidade, f);
+        if ((int)escritos != lista->quantidade) {
             fclose(f);
             return 0;
         }
@@ -88,20 +67,12 @@ int salvar_pacientes(const ListaPacientes *lista) {
 }
 
 int carregar_pacientes(ListaPacientes *lista) {
-    FILE *f;
-    Paciente temp;
-
-    if (lista == NULL) {
-        return 0;
-    }
     lista_pacientes_liberar(lista);
 
-    f = fopen(ARQ_PACIENTES, "rb");
+    FILE *f = fopen(ARQ_PACIENTES, "rb");
     if (f == NULL) {
-        Paciente p1;
-        Paciente p2;
-
-        memset(&p1, 0, sizeof(p1));
+        // Primeira execucao: cria dois pacientes de exemplo para teste imediato
+        Paciente p1 = {0};
         p1.id = 1;
         p1.medico_id = 1;
         copiar_string_segura(p1.nome, sizeof(p1.nome), "Joao Silva");
@@ -117,7 +88,7 @@ int carregar_pacientes(ListaPacientes *lista) {
         );
         p1.ativo = 1;
 
-        memset(&p2, 0, sizeof(p2));
+        Paciente p2 = {0};
         p2.id = 2;
         p2.medico_id = 1;
         copiar_string_segura(p2.nome, sizeof(p2.nome), "Maria Oliveira");
@@ -137,15 +108,15 @@ int carregar_pacientes(ListaPacientes *lista) {
         );
         p2.ativo = 1;
 
-        if (!adicionar_paciente_memoria(lista, &p1) ||
-            !adicionar_paciente_memoria(lista, &p2)) {
+        if (!inserir_paciente(lista, &p1) || !inserir_paciente(lista, &p2)) {
             return 0;
         }
         return salvar_pacientes(lista);
     }
 
+    Paciente temp;
     while (fread(&temp, sizeof(Paciente), 1, f) == 1) {
-        if (!adicionar_paciente_memoria(lista, &temp)) {
+        if (!inserir_paciente(lista, &temp)) {
             fclose(f);
             return 0;
         }
@@ -155,15 +126,13 @@ int carregar_pacientes(ListaPacientes *lista) {
     return 1;
 }
 
-int adicionar_paciente(ListaPacientes *lista, Paciente novo, Paciente *out_criado) {
-    size_t i;
-    int maior_id = 0;
-
-    if (lista == NULL || novo.nome[0] == '\0') {
+int adicionar_paciente(ListaPacientes *lista, Paciente novo, Paciente *criado) {
+    if (novo.nome[0] == '\0') {
         return 0;
     }
 
-    for (i = 0; i < lista->quantidade; i++) {
+    int maior_id = 0;
+    for (int i = 0; i < lista->quantidade; i++) {
         if (lista->itens[i].id > maior_id) {
             maior_id = lista->itens[i].id;
         }
@@ -172,7 +141,7 @@ int adicionar_paciente(ListaPacientes *lista, Paciente novo, Paciente *out_criad
     novo.id = maior_id + 1;
     novo.ativo = 1;
 
-    if (!adicionar_paciente_memoria(lista, &novo)) {
+    if (!inserir_paciente(lista, &novo)) {
         return 0;
     }
     if (!salvar_pacientes(lista)) {
@@ -180,20 +149,14 @@ int adicionar_paciente(ListaPacientes *lista, Paciente novo, Paciente *out_criad
         return 0;
     }
 
-    if (out_criado != NULL) {
-        *out_criado = novo;
+    if (criado != NULL) {
+        *criado = novo;
     }
     return 1;
 }
 
 Paciente *buscar_paciente_por_id(ListaPacientes *lista, int id, int medico_id) {
-    size_t i;
-
-    if (lista == NULL) {
-        return NULL;
-    }
-
-    for (i = 0; i < lista->quantidade; i++) {
+    for (int i = 0; i < lista->quantidade; i++) {
         Paciente *p = &lista->itens[i];
         if (p->ativo && p->id == id && p->medico_id == medico_id) {
             return p;
@@ -203,15 +166,9 @@ Paciente *buscar_paciente_por_id(ListaPacientes *lista, int id, int medico_id) {
 }
 
 void listar_pacientes_do_medico(const ListaPacientes *lista, int medico_id) {
-    size_t i;
     int encontrados = 0;
-
-    if (lista == NULL) {
-        return;
-    }
-
     printf("\n=== PACIENTES CADASTRADOS ===\n");
-    for (i = 0; i < lista->quantidade; i++) {
+    for (int i = 0; i < lista->quantidade; i++) {
         const Paciente *p = &lista->itens[i];
         if (p->ativo && p->medico_id == medico_id) {
             imprimir_ficha_paciente(p);
@@ -228,15 +185,9 @@ void listar_pacientes_do_medico(const ListaPacientes *lista, int medico_id) {
 }
 
 void buscar_pacientes_por_nome(const ListaPacientes *lista, int medico_id, const char *termo) {
-    size_t i;
     int encontrados = 0;
-
-    if (lista == NULL || termo == NULL) {
-        return;
-    }
-
     printf("\n=== RESULTADO DA BUSCA POR \"%s\" ===\n", termo);
-    for (i = 0; i < lista->quantidade; i++) {
+    for (int i = 0; i < lista->quantidade; i++) {
         const Paciente *p = &lista->itens[i];
         if (p->ativo && p->medico_id == medico_id && contem_substring_ci(p->nome, termo)) {
             imprimir_ficha_paciente(p);
@@ -257,32 +208,24 @@ int atualizar_paciente(
     int medico_id,
     const Paciente *dados_novos
 ) {
-    Paciente *alvo;
-
-    if (lista == NULL || dados_novos == NULL) {
-        return 0;
-    }
-
-    alvo = buscar_paciente_por_id(lista, id, medico_id);
+    Paciente *alvo = buscar_paciente_por_id(lista, id, medico_id);
     if (alvo == NULL) {
         return 0;
     }
 
-    copiar_string_segura(alvo->nome, sizeof(alvo->nome), dados_novos->nome);
-    copiar_string_segura(alvo->cpf, sizeof(alvo->cpf), dados_novos->cpf);
-    alvo->idade = dados_novos->idade;
-    copiar_string_segura(alvo->sexo, sizeof(alvo->sexo), dados_novos->sexo);
-    copiar_string_segura(alvo->alergias, sizeof(alvo->alergias), dados_novos->alergias);
-    copiar_string_segura(
-        alvo->medicamentos_em_uso,
-        sizeof(alvo->medicamentos_em_uso),
-        dados_novos->medicamentos_em_uso
-    );
-    copiar_string_segura(alvo->historico, sizeof(alvo->historico), dados_novos->historico);
+    // Atualiza os campos clinicos mantendo o vinculo e status originais
+    int id_orig = alvo->id;
+    int medico_orig = alvo->medico_id;
+    int ativo_orig = alvo->ativo;
+    *alvo = *dados_novos;
+    alvo->id = id_orig;
+    alvo->medico_id = medico_orig;
+    alvo->ativo = ativo_orig;
 
     return salvar_pacientes(lista);
 }
 
+// Exclusao logica para preservar IDs e gravar a remocao no arquivo binario
 int remover_paciente(ListaPacientes *lista, int id, int medico_id) {
     Paciente *alvo = buscar_paciente_por_id(lista, id, medico_id);
     if (alvo == NULL) {

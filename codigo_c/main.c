@@ -1,13 +1,34 @@
-#include "auth.h"
+#include "auxiliar.h"
 #include "clinica.h"
-#include "modelos.h"
+#include "estruturas.h"
+#include "integracao.h"
+#include "medicos.h"
 #include "pacientes.h"
-#include "ponte_python.h"
-#include "util.h"
 
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+
+static void avisar_conflitos_em_uso(const Paciente *p) {
+    char conflitos[MAX_ITENS_ALERGIA][MAX_TAM_ALERGIA];
+    size_t qtd = verificar_conflito_alergia(
+        p->medicamentos_em_uso, p, conflitos, MAX_ITENS_ALERGIA);
+
+    for (size_t i = 0; i < qtd; i++) {
+        printf(">>> ATENCAO: medicamento em uso contem \"%s\", "
+               "que esta na lista de alergias!\n", conflitos[i]);
+    }
+}
+
+static int editar_campo_texto(const char *rotulo, char *campo, size_t tam) {
+    char buf[MAX_HISTORICO];
+    printf("%s [%s]: ", rotulo, campo);
+    if (!ler_linha("", buf, sizeof(buf))) {
+        return 0;
+    }
+    if (buf[0] != '\0') {
+        copiar_string_segura(campo, tam, buf);
+    }
+    return 1;
+}
 
 static void fluxo_cadastrar_medico(ListaMedicos *medicos) {
     char usuario[MAX_USUARIO];
@@ -16,7 +37,6 @@ static void fluxo_cadastrar_medico(ListaMedicos *medicos) {
     char crm[MAX_CRM];
     char especialidade[MAX_ESPECIALIDADE];
     Medico criado;
-    int res;
 
     printf("\n=== CADASTRO DE MEDICO ===\n");
     if (!ler_linha("Usuario de login: ", usuario, sizeof(usuario)) ||
@@ -27,7 +47,7 @@ static void fluxo_cadastrar_medico(ListaMedicos *medicos) {
         return;
     }
 
-    res = cadastrar_medico(medicos, usuario, senha, nome, crm, especialidade, &criado);
+    int res = cadastrar_medico(medicos, usuario, senha, nome, crm, especialidade, &criado);
     if (res == 1) {
         printf("Medico cadastrado com sucesso! ID: %d (%s)\n", criado.id, criado.nome);
     } else if (res == -1) {
@@ -38,10 +58,8 @@ static void fluxo_cadastrar_medico(ListaMedicos *medicos) {
 }
 
 static void fluxo_cadastrar_paciente(ListaPacientes *pacientes, int medico_id) {
-    Paciente novo;
+    Paciente novo = {0};
     Paciente criado;
-
-    memset(&novo, 0, sizeof(novo));
     novo.medico_id = medico_id;
 
     printf("\n=== CADASTRO DE PACIENTE ===\n");
@@ -58,16 +76,8 @@ static void fluxo_cadastrar_paciente(ListaPacientes *pacientes, int medico_id) {
     }
 
     if (adicionar_paciente(pacientes, novo, &criado)) {
-        char conflitos[MAX_ITENS_ALERGIA][MAX_TAM_ALERGIA];
-        size_t qtd = verificar_conflito_alergia(
-            criado.medicamentos_em_uso, &criado, conflitos, MAX_ITENS_ALERGIA);
-        size_t i;
-
         printf("Paciente \"%s\" cadastrado com ID %d.\n", criado.nome, criado.id);
-        for (i = 0; i < qtd; i++) {
-            printf(">>> ATENCAO: medicamento em uso contem \"%s\", "
-                   "que esta na lista de alergias!\n", conflitos[i]);
-        }
+        avisar_conflitos_em_uso(&criado);
     } else {
         printf("Erro ao cadastrar paciente (verifique se o nome foi informado).\n");
     }
@@ -75,92 +85,52 @@ static void fluxo_cadastrar_paciente(ListaPacientes *pacientes, int medico_id) {
 
 static void fluxo_editar_paciente(ListaPacientes *pacientes, int medico_id) {
     int id;
-    Paciente *atual;
-    Paciente editado;
-    char buf[MAX_HISTORICO];
-
     printf("\n=== EDITAR PACIENTE ===\n");
     if (!ler_inteiro("ID do paciente: ", 1, 1000000, &id)) {
         return;
     }
 
-    atual = buscar_paciente_por_id(pacientes, id, medico_id);
+    Paciente *atual = buscar_paciente_por_id(pacientes, id, medico_id);
     if (atual == NULL) {
         printf("Paciente ID %d nao encontrado para este medico.\n", id);
         return;
     }
 
-    editado = *atual;
+    Paciente editado = *atual;
     printf("Deixe em branco para manter o valor atual.\n");
 
-    printf("Nome atual [%s]: ", atual->nome);
-    if (!ler_linha("", buf, sizeof(buf))) {
+    if (!editar_campo_texto("Nome atual", editado.nome, sizeof(editado.nome)) ||
+        !editar_campo_texto("CPF atual", editado.cpf, sizeof(editado.cpf))) {
         return;
     }
-    if (buf[0] != '\0') {
-        copiar_string_segura(editado.nome, sizeof(editado.nome), buf);
-    }
 
-    printf("CPF atual [%s]: ", atual->cpf);
-    if (!ler_linha("", buf, sizeof(buf))) {
-        return;
-    }
-    if (buf[0] != '\0') {
-        copiar_string_segura(editado.cpf, sizeof(editado.cpf), buf);
-    }
-
+    char buf_idade[32];
     printf("Idade atual [%d]: ", atual->idade);
-    if (!ler_linha("", buf, sizeof(buf))) {
+    if (!ler_linha("", buf_idade, sizeof(buf_idade))) {
         return;
     }
-    if (buf[0] != '\0') {
-        char *fim = NULL;
-        long idade = strtol(buf, &fim, 10);
-        if (*fim == '\0' && idade >= 0 && idade <= 150) {
-            editado.idade = (int)idade;
+    if (buf_idade[0] != '\0') {
+        int idade;
+        char extra;
+        if (sscanf(buf_idade, "%d %c", &idade, &extra) == 1 && idade >= 0 && idade <= 150) {
+            editado.idade = idade;
         } else {
             printf("Idade invalida mantida como %d.\n", atual->idade);
         }
     }
 
-    printf("Sexo atual [%s]: ", atual->sexo);
-    if (!ler_linha("", buf, sizeof(buf))) {
+    if (!editar_campo_texto("Sexo atual", editado.sexo, sizeof(editado.sexo)) ||
+        !editar_campo_texto("Alergias atuais", editado.alergias, sizeof(editado.alergias)) ||
+        !editar_campo_texto("Uso continuo atual",
+                            editado.medicamentos_em_uso,
+                            sizeof(editado.medicamentos_em_uso)) ||
+        !editar_campo_texto("Historico atual", editado.historico, sizeof(editado.historico))) {
         return;
-    }
-    if (buf[0] != '\0') {
-        copiar_string_segura(editado.sexo, sizeof(editado.sexo), buf);
-    }
-
-    printf("Alergias atuais [%s]: ", atual->alergias);
-    if (!ler_linha("", buf, sizeof(buf))) {
-        return;
-    }
-    if (buf[0] != '\0') {
-        copiar_string_segura(editado.alergias, sizeof(editado.alergias), buf);
-    }
-
-    printf("Uso continuo atual [%s]: ", atual->medicamentos_em_uso);
-    if (!ler_linha("", buf, sizeof(buf))) {
-        return;
-    }
-    if (buf[0] != '\0') {
-        copiar_string_segura(
-            editado.medicamentos_em_uso,
-            sizeof(editado.medicamentos_em_uso),
-            buf
-        );
-    }
-
-    printf("Historico atual [%s]: ", atual->historico);
-    if (!ler_linha("", buf, sizeof(buf))) {
-        return;
-    }
-    if (buf[0] != '\0') {
-        copiar_string_segura(editado.historico, sizeof(editado.historico), buf);
     }
 
     if (atualizar_paciente(pacientes, id, medico_id, &editado)) {
         printf("Ficha do paciente ID %d atualizada.\n", id);
+        avisar_conflitos_em_uso(&editado);
     } else {
         printf("Erro ao atualizar ficha.\n");
     }
@@ -168,7 +138,6 @@ static void fluxo_editar_paciente(ListaPacientes *pacientes, int medico_id) {
 
 static void fluxo_remover_paciente(ListaPacientes *pacientes, int medico_id) {
     int id;
-
     printf("\n=== REMOVER PACIENTE ===\n");
     if (!ler_inteiro("ID do paciente para remover: ", 1, 1000000, &id)) {
         return;
@@ -183,20 +152,18 @@ static void fluxo_remover_paciente(ListaPacientes *pacientes, int medico_id) {
 
 static void fluxo_atendimento_terminal(ListaPacientes *pacientes, const Medico *medico) {
     int id;
-    Paciente *p;
-    char sintomas[MAX_SINTOMAS];
-
     printf("\n=== ATENDIMENTO MEDAI (C -> PYTHON) ===\n");
     if (!ler_inteiro("ID do paciente para atendimento: ", 1, 1000000, &id)) {
         return;
     }
 
-    p = buscar_paciente_por_id(pacientes, id, medico->id);
+    Paciente *p = buscar_paciente_por_id(pacientes, id, medico->id);
     if (p == NULL) {
         printf("Paciente ID %d nao encontrado.\n", id);
         return;
     }
 
+    char sintomas[MAX_SINTOMAS];
     if (!ler_linha(
             "Sintomas iniciais (deixe vazio para chat interativo no Python): ",
             sintomas,
@@ -204,25 +171,19 @@ static void fluxo_atendimento_terminal(ListaPacientes *pacientes, const Medico *
         return;
     }
 
-    if (!iniciar_atendimento_python(
-            medico,
-            p,
-            sintomas[0] != '\0' ? sintomas : NULL,
-            NULL)) {
+    if (!iniciar_atendimento_python(medico, p, sintomas)) {
         printf("Aviso: atendimento Python retornou codigo diferente de zero.\n");
     }
 }
 
 static void fluxo_publicar_web(ListaPacientes *pacientes, const Medico *medico) {
     int id;
-    Paciente *p;
-
     printf("\n=== ATIVAR CONTEXTO NA API / STREAMLIT ===\n");
     if (!ler_inteiro("ID do paciente para ativar na sessao Web: ", 1, 1000000, &id)) {
         return;
     }
 
-    p = buscar_paciente_por_id(pacientes, id, medico->id);
+    Paciente *p = buscar_paciente_por_id(pacientes, id, medico->id);
     if (p == NULL) {
         printf("Paciente ID %d nao encontrado.\n", id);
         return;
@@ -239,17 +200,12 @@ static void fluxo_publicar_web(ListaPacientes *pacientes, const Medico *medico) 
 
 static void fluxo_verificar_medicamento(ListaPacientes *pacientes, const Medico *medico) {
     int id;
-    Paciente *p;
-    char medicamento[MAX_NOME];
-    char conflitos[MAX_ITENS_ALERGIA][MAX_TAM_ALERGIA];
-    size_t qtd;
-    size_t i;
-
     printf("\n=== VERIFICAR MEDICAMENTO x ALERGIAS ===\n");
     if (!ler_inteiro("ID do paciente: ", 1, 1000000, &id)) {
         return;
     }
-    p = buscar_paciente_por_id(pacientes, id, medico->id);
+
+    Paciente *p = buscar_paciente_por_id(pacientes, id, medico->id);
     if (p == NULL) {
         printf("Paciente ID %d nao encontrado.\n", id);
         return;
@@ -257,16 +213,20 @@ static void fluxo_verificar_medicamento(ListaPacientes *pacientes, const Medico 
 
     imprimir_cabecalho_sessao(medico, p);
 
+    char medicamento[MAX_NOME];
     if (!ler_linha("Nome do medicamento: ", medicamento, sizeof(medicamento))) {
         return;
     }
-    qtd = verificar_conflito_alergia(medicamento, p, conflitos, MAX_ITENS_ALERGIA);
+
+    char conflitos[MAX_ITENS_ALERGIA][MAX_TAM_ALERGIA];
+    size_t qtd = verificar_conflito_alergia(medicamento, p, conflitos, MAX_ITENS_ALERGIA);
     if (qtd == 0) {
         printf("Nenhum conflito com as alergias declaradas.\n");
         return;
     }
+
     printf("[ALERTA DE ALERGIA: ");
-    for (i = 0; i < qtd; i++) {
+    for (size_t i = 0; i < qtd; i++) {
         printf("%s%s", i > 0 ? ", " : "", conflitos[i]);
     }
     printf("]\n>>> CONTRAINDICADO PARA ESTE PACIENTE: risco de reacao alergica!\n");
@@ -274,13 +234,12 @@ static void fluxo_verificar_medicamento(ListaPacientes *pacientes, const Medico 
 
 static void fluxo_ver_prompt(ListaPacientes *pacientes, const Medico *medico) {
     int id;
-    Paciente *p;
-
     printf("\n=== SYSTEM PROMPT DO PACIENTE (GERADO EM C) ===\n");
     if (!ler_inteiro("ID do paciente: ", 1, 1000000, &id)) {
         return;
     }
-    p = buscar_paciente_por_id(pacientes, id, medico->id);
+
+    Paciente *p = buscar_paciente_por_id(pacientes, id, medico->id);
     if (p == NULL) {
         printf("Paciente ID %d nao encontrado.\n", id);
         return;
@@ -294,9 +253,7 @@ static void menu_medico(const Medico *medico, ListaPacientes *pacientes) {
     for (;;) {
         printf("\n============================================================\n");
         printf("MEDAI-C | Logado: %s (%s - %s)\n",
-               medico->nome,
-               medico->crm,
-               medico->especialidade);
+               medico->nome, medico->crm, medico->especialidade);
         printf("============================================================\n");
         printf("1 - Listar meus pacientes\n");
         printf("2 - Cadastrar novo paciente\n");
@@ -341,7 +298,7 @@ static void menu_medico(const Medico *medico, ListaPacientes *pacientes) {
                 fluxo_publicar_web(pacientes, medico);
                 break;
             case 8:
-                if (remover_contexto_json(ARQ_CONTEXTO_JSON)) {
+                if (remover_contexto_json()) {
                     printf("Sessao Web encerrada (%s removido).\n", ARQ_CONTEXTO_JSON);
                 } else {
                     printf("Nenhuma sessao Web ativa encontrada.\n");

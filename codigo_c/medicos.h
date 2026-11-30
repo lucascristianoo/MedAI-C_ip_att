@@ -1,13 +1,12 @@
-#ifndef AUTH_H
-#define AUTH_H
+#ifndef MEDICOS_H
+#define MEDICOS_H
 
-#include "modelos.h"
-#include <stddef.h>
+#include "estruturas.h"
 
 typedef struct {
     Medico *itens;
-    size_t quantidade;
-    size_t capacidade;
+    int quantidade;
+    int capacidade;
 } ListaMedicos;
 
 void lista_medicos_inicializar(ListaMedicos *lista);
@@ -21,13 +20,13 @@ int cadastrar_medico(
     const char *nome,
     const char *crm,
     const char *especialidade,
-    Medico *out_medico
+    Medico *resultado
 );
 int autenticar_medico(
     const ListaMedicos *lista,
     const char *usuario,
     const char *senha,
-    Medico *out_medico
+    Medico *resultado
 );
 
-#endif /* AUTH_H */
+#endif /* MEDICOS_H */

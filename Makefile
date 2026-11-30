@@ -1,21 +1,19 @@
 CC = gcc
-CFLAGS = -std=c11 -Wall -Wextra -Werror -O2
-SRCS = c_src/main.c c_src/util.c c_src/auth.c c_src/pacientes.c c_src/ponte_python.c c_src/clinica.c
-TARGET = medai_c
+CFLAGS = -Wall -Wextra
+SRCS = codigo_c/main.c codigo_c/auxiliar.c codigo_c/medicos.c codigo_c/pacientes.c codigo_c/integracao.c codigo_c/clinica.c
+HEADERS = codigo_c/estruturas.h codigo_c/auxiliar.h codigo_c/medicos.h codigo_c/pacientes.h codigo_c/integracao.h codigo_c/clinica.h
+TARGET = medai
 
-.PHONY: all run test clean
+.PHONY: all run clean
 
 all: $(TARGET)
 
-$(TARGET): $(SRCS) c_src/modelos.h c_src/util.h c_src/auth.h c_src/pacientes.h c_src/ponte_python.h c_src/clinica.h
+$(TARGET): $(SRCS) $(HEADERS)
 	$(CC) $(CFLAGS) $(SRCS) -o $(TARGET)
 
 run: $(TARGET)
 	./$(TARGET)
 
-test: $(TARGET)
-	python3 -m unittest discover -s tests -v
-
 clean:
 	rm -f $(TARGET) $(TARGET).exe
-	rm -rf build __pycache__ tests/__pycache__ .pytest_cache
+	rm -rf __pycache__

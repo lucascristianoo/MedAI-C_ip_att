@@ -1,4 +1,4 @@
-"""Ponte CLI entre o executável em C (MedAI-C) e o ecossistema Python do MedAI."""
+"""Atendimento no terminal entre o programa em C (MedAI-C) e o ecossistema Python do MedAI."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from contexto_c import (
+from sessao_clinica import (
     carregar_contexto,
     extrair_alergias,
     formatar_contexto_para_prompt,
@@ -181,7 +181,7 @@ def _imprimir_cabecalho_sessao(contexto: dict[str, Any]) -> None:
     alergias = extrair_alergias(contexto)
 
     print("============================================================")
-    print("MEDAI PYTHON BRIDGE | CONTEXTO RECEBIDO DO MODULO C")
+    print("MEDAI PYTHON | CONTEXTO RECEBIDO DO PROGRAMA EM C")
     print("============================================================")
     print(f"Medico   : {medico.get('nome', 'N/I')} ({medico.get('crm', 'N/I')})")
     print(f"Paciente : {paciente.get('nome', 'N/I')} | {paciente.get('idade', 'N/I')} anos | {paciente.get('sexo', 'N/I')}")
@@ -245,7 +245,7 @@ def processar_consulta(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Ponte MedAI-C para agentes e base ANVISA em Python")
+    parser = argparse.ArgumentParser(description="Atendimento no terminal integrado ao programa em C do MedAI")
     parser.add_argument("--contexto", required=True, help="Caminho do arquivo JSON de sessao gerado pelo C")
     parser.add_argument("--sintomas", default="", help="Descricao de sintomas em modo nao-interativo")
     parser.add_argument("--modo", choices=["auto", "api", "offline"], default="auto")
