@@ -18,7 +18,8 @@ from sessao_clinica import formatar_contexto_para_prompt
 load_dotenv()
 llm = LLM(
     model=os.getenv('MODEL_NAME', 'gemini/gemini-2.0-flash'),
-    api_key=os.getenv('GEMINI_API_KEY')
+    api_key=os.getenv('GEMINI_API_KEY'),
+    thinking_config={"thinking_budget": 0},
 )
 
 
@@ -71,13 +72,15 @@ def _classificar_erro_llm(exc: Exception) -> dict:
     msg = str(exc) if exc is not None else ""
     msg_upper = msg.upper()
 
-    # Erros mais comuns quando estoura cota/limite
+    # Erros mais comuns quando estoura cota/limite ou indisponibilidade transitória
     is_429 = ("429" in msg) or ("RESOURCE_EXHAUSTED" in msg_upper)
+    is_503 = ("503" in msg) or ("UNAVAILABLE" in msg_upper) or ("HIGH DEMAND" in msg_upper)
     sem_quota = ("LIMIT: 0" in msg_upper) or ("FREE_TIER" in msg_upper)
 
     return {
         "mensagem": msg,
         "is_429": is_429,
+        "is_503": is_503,
         "sem_quota": sem_quota,
         "retry_delay_sugerido": _extrair_retry_delay_segundos(msg),
     }
@@ -150,7 +153,8 @@ agente_medicamentos = Agent(
     role="Especialista em Medicamentos ANVISA",
     goal="Identificar medicamentos adequados baseado em sintomas usando dados oficiais da ANVISA",
     verbose=False,
-    memory=True,
+    memory=False,
+    max_iter=3,
     backstory="""Você é um farmacêutico clínico com acesso aos dados oficiais da ANVISA. 
     Analisa medicamentos registrados no Brasil e suas indicações, priorizando sempre a segurança do paciente.
     Você classifica o nível de risco dos medicamentos e determina se requerem receita médica.""",
@@ -167,7 +171,8 @@ agente_seguranca = Agent(
     role="Analista de Segurança e Orientação Médica",
     goal="Avaliar segurança das recomendações e fornecer orientações sobre quando consultar médicos",
     verbose=False,
-    memory=True,
+    memory=False,
+    max_iter=2,
     backstory="""Você é um especialista em farmacovigilância e telemedicina. Avalia riscos de medicamentos,
     determina quando é essencial buscar orientação médica profissional e conhece plataformas de consulta online.
     Você tem conhecimento sobre as principais plataformas de telemedicina no Brasil e pode recomendar
@@ -291,7 +296,7 @@ def executar_analise_sintomas(sintomas, contexto_clinico=None):
                 ultima_excecao = e
                 info = _classificar_erro_llm(e)
 
-                if info["is_429"] and not info["sem_quota"] and tentativa < tentativas:
+                if ((info["is_429"] and not info["sem_quota"]) or info["is_503"]) and tentativa < tentativas:
                     atraso = info["retry_delay_sugerido"]
                     if atraso is None:
                         atraso = base_backoff * (2 ** (tentativa - 1))

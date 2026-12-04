@@ -3,6 +3,7 @@
 from fastapi import FastAPI, HTTPException # Para gerenciar o FastAPI
 from pydantic import BaseModel, Field # Para validação
 from contextlib import asynccontextmanager # Para execução
+import asyncio
 import json # Manipular json
 import os # Acessar variáveis de ambiente
 from pathlib import Path # Validar paths
@@ -294,7 +295,9 @@ async def analisar_sintomas_endpoint(sintomas: SintomasInput):
             f"Iniciando análise IA para: {sintomas.descricao[:50]}... "
             f"(contexto_c={'sim' if contexto else 'nao'})"
         )
-        resultado = executar_analise_sintomas(sintomas.descricao, contexto_clinico=contexto)
+        resultado = await asyncio.to_thread(
+            executar_analise_sintomas, sintomas.descricao, contexto_clinico=contexto
+        )
 
         if resultado["status"] == "erro":
             if "API" in resultado.get("erro", ""):
